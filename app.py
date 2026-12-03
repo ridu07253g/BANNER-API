@@ -1,6 +1,7 @@
 import io
 import os
 import secrets
+import unicodedata
 from functools import wraps
 import requests
 from flask import Flask, jsonify, request, send_file
@@ -178,6 +179,71 @@ def load_fonts(nick_size: int, clan_size: int, lvl_size: int):
     )
 
 
+def _char_supported_by_font(ch: str, font) -> bool:
+    if ch in ("\n", "\r", "\t"):
+        return True
+    try:
+        mask = font.getmask(ch)
+        bbox = mask.getbbox()
+        return bbox is not None
+    except Exception:
+        return False
+
+
+def sanitize_stylish_text(text: str, font) -> str:
+    """
+    Stylish / mathematical / enclosed unicode characters-ke NFKC diye readable
+    characters-e ante chesta kore ebong font-e na thaka missing-glyph box ([][][]) soray.
+    """
+    if not text:
+        return ""
+
+    # First normalize stylized unicode like 𝕄, 𝒜, １, etc.
+    normalized = unicodedata.normalize("NFKC", text)
+
+    # Common gaming symbol replacements if font lacks them
+    symbol_map = {
+        "亗": "TS",
+        "〆": "X",
+        "乂": "X",
+        "卂": "A",
+        "么": "Y",
+        "彡": "///",
+        "ッ": "ツ",
+        "★": "*",
+        "☆": "*",
+        "♥": "<3",
+        "♡": "<3",
+        "♛": "W",
+        "♚": "K",
+    }
+
+    out_chars: list[str] = []
+    for ch in normalized:
+        if _char_supported_by_font(ch, font):
+            out_chars.append(ch)
+        elif ch in symbol_map:
+            for repl in symbol_map[ch]:
+                if _char_supported_by_font(repl, font):
+                    out_chars.append(repl)
+        else:
+            # Try decomposing character (e.g., accented or styled letters)
+            decomposed = unicodedata.normalize("NFKD", ch)
+            kept_any = False
+            for dch in decomposed:
+                if unicodedata.combining(dch):
+                    continue
+                if _char_supported_by_font(dch, font):
+                    out_chars.append(dch)
+                    kept_any = True
+            # If still unsupported, skip instead of rendering ugly [] boxes
+            if not kept_any:
+                continue
+
+    cleaned = "".join(out_chars).strip()
+    return cleaned if cleaned else unicodedata.normalize("NFKC", text)
+
+
 def draw_text_with_shadow(
     draw: ImageDraw.ImageDraw,
     pos: tuple[int, int],
@@ -187,6 +253,9 @@ def draw_text_with_shadow(
     shadow=(0, 0, 0, 235),
     offset: int = 5,
 ):
+    safe_text = sanitize_stylish_text(text, font)
+    if not safe_text:
+        return
     x, y = pos
     for ox, oy in [
         (-offset, 0),
@@ -195,8 +264,8 @@ def draw_text_with_shadow(
         (0, offset),
         (offset, offset),
     ]:
-        draw.text((x + ox, y + oy), text, font=font, fill=shadow)
-    draw.text((x, y), text, font=font, fill=fill)
+        draw.text((x + ox, y + oy), safe_text, font=font, fill=shadow)
+    draw.text((x, y), safe_text, font=font, fill=fill)
 
 
 def build_4k_banner_bytes(
@@ -266,12 +335,13 @@ def build_4k_banner_bytes(
 
     if level:
         lvl_label = level if level.lower().startswith("lvl") else f"Lvl. {level}"
-        bbox = draw.textbbox((0, 0), lvl_label, font=font_lvl)
+        safe_lvl = sanitize_stylish_text(lvl_label, font_lvl) or lvl_label
+        bbox = draw.textbbox((0, 0), safe_lvl, font=font_lvl)
         lvl_w = bbox[2] - bbox[0]
         lvl_h = bbox[3] - bbox[1]
         x_lvl = target_width - lvl_w - int(target_width * 0.02)
         y_lvl = card_height - lvl_h - int(card_height * 0.14)
-        draw_text_with_shadow(draw, (x_lvl, y_lvl), lvl_label, font=font_lvl)
+        draw_text_with_shadow(draw, (x_lvl, y_lvl), safe_lvl, font=font_lvl)
 
     buf = io.BytesIO()
     canvas.convert("RGB").save(buf, format="PNG", optimize=True)
