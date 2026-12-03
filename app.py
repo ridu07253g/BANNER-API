@@ -286,8 +286,8 @@ def home():
         "message": "4K Banner Card API is running",
         "endpoints": {
             "banner": "/banner?uid=PLAYER_UID&width=3840&key=YOUR_API_KEY",
-            "change_key_path": "/change_api_key=NEW_KEY?key=OLD_KEY",
-            "change_key_query": "/change_api_key?key=OLD_KEY&new_key=NEW_KEY",
+            "creator": "RIDOY CODEXZZ",
+            "telegram": "@ridoyxbot3",
         },
     })
 
