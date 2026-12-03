@@ -143,8 +143,27 @@ def extract_tilted_banner_core(
     return rotated.crop((x1, y1, x2, y2))
 
 
+def _load_single_font(paths: list[str], size: int):
+    for p in paths:
+        if p and os.path.exists(p):
+            try:
+                return ImageFont.truetype(p, size=size)
+            except Exception:
+                continue
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
 def load_fonts(nick_size: int, clan_size: int, lvl_size: int):
     font_paths = [
+        os.path.join(BASE_DIR, "DejaVuSans.ttf"),
+        os.path.join(BASE_DIR, "NotoSansBengali-Regular.ttf"),
+        os.path.join(BASE_DIR, "NotoSans-Regular.ttf"),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
         "/system/fonts/NotoSansBengali-Regular.ttf",
         "/system/fonts/NotoSans-Regular.ttf",
         "/system/fonts/DroidSansFallback.ttf",
@@ -152,17 +171,10 @@ def load_fonts(nick_size: int, clan_size: int, lvl_size: int):
         "arial.ttf",
         "DejaVuSans.ttf",
     ]
-    chosen = next((p for p in font_paths if os.path.exists(p)), None)
-    if chosen:
-        return (
-            ImageFont.truetype(chosen, nick_size),
-            ImageFont.truetype(chosen, clan_size),
-            ImageFont.truetype(chosen, lvl_size),
-        )
     return (
-        ImageFont.load_default(),
-        ImageFont.load_default(),
-        ImageFont.load_default(),
+        _load_single_font(font_paths, max(16, nick_size)),
+        _load_single_font(font_paths, max(14, clan_size)),
+        _load_single_font(font_paths, max(14, lvl_size)),
     )
 
 
@@ -172,11 +184,18 @@ def draw_text_with_shadow(
     text: str,
     font,
     fill=(255, 255, 255, 255),
-    shadow=(0, 0, 0, 225),
-    offset: int = 4,
+    shadow=(0, 0, 0, 235),
+    offset: int = 5,
 ):
     x, y = pos
-    draw.text((x + offset, y + offset), text, font=font, fill=shadow)
+    for ox, oy in [
+        (-offset, 0),
+        (offset, 0),
+        (0, -offset),
+        (0, offset),
+        (offset, offset),
+    ]:
+        draw.text((x + ox, y + oy), text, font=font, fill=shadow)
     draw.text((x, y), text, font=font, fill=fill)
 
 
@@ -230,20 +249,20 @@ def build_4k_banner_bytes(
 
     draw = ImageDraw.Draw(canvas)
     font_nick, font_clan, font_lvl = load_fonts(
-        int(card_height * 0.25),
-        int(card_height * 0.17),
+        int(card_height * 0.22),
         int(card_height * 0.15),
+        int(card_height * 0.14),
     )
 
     x_text = head_size + int(target_width * 0.025)
     y_nick = int(card_height * 0.14)
-    y_clan = int(card_height * 0.50)
+    y_clan = int(card_height * 0.52)
 
     if nickname:
         draw_text_with_shadow(draw, (x_text, y_nick), nickname, font_nick)
 
     if clan_name:
-        draw_text_with_shadow(draw, (x_text, y_clan), clan_name, font_clan, fill=(242, 242, 242, 255))
+        draw_text_with_shadow(draw, (x_text, y_clan), clan_name, font_clan, fill=(245, 245, 245, 255))
 
     if level:
         lvl_label = level if level.lower().startswith("lvl") else f"Lvl. {level}"
@@ -251,7 +270,7 @@ def build_4k_banner_bytes(
         lvl_w = bbox[2] - bbox[0]
         lvl_h = bbox[3] - bbox[1]
         x_lvl = target_width - lvl_w - int(target_width * 0.02)
-        y_lvl = card_height - lvl_h - int(card_height * 0.12)
+        y_lvl = card_height - lvl_h - int(card_height * 0.14)
         draw_text_with_shadow(draw, (x_lvl, y_lvl), lvl_label, font=font_lvl)
 
     buf = io.BytesIO()
@@ -267,8 +286,8 @@ def home():
         "message": "4K Banner Card API is running",
         "endpoints": {
             "banner": "/banner?uid=PLAYER_UID&width=3840&key=YOUR_API_KEY",
-            "creator": "RIDOY CODEXZZ",
-            "telegram": "@ridoyxbot3",
+            "change_key_path": "/change_api_key=NEW_KEY?key=OLD_KEY",
+            "change_key_query": "/change_api_key?key=OLD_KEY&new_key=NEW_KEY",
         },
     })
 
