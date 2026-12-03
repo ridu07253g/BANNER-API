@@ -97,7 +97,7 @@ def find_first_value(obj, keys: list[str], default: str = "") -> str:
 
 
 def fetch_image(url: str) -> Image.Image:
-    resp = requests.get(url, timeout=20)
+    resp = requests.get(url, timeout=15)
     resp.raise_for_status()
     return Image.open(io.BytesIO(resp.content)).convert("RGBA")
 
@@ -173,9 +173,9 @@ def load_fonts(nick_size: int, clan_size: int, lvl_size: int):
         "DejaVuSans.ttf",
     ]
     return (
-        _load_single_font(font_paths, max(16, nick_size)),
-        _load_single_font(font_paths, max(14, clan_size)),
-        _load_single_font(font_paths, max(14, lvl_size)),
+        _load_single_font(font_paths, max(14, nick_size)),
+        _load_single_font(font_paths, max(12, clan_size)),
+        _load_single_font(font_paths, max(12, lvl_size)),
     )
 
 
@@ -184,24 +184,16 @@ def _char_supported_by_font(ch: str, font) -> bool:
         return True
     try:
         mask = font.getmask(ch)
-        bbox = mask.getbbox()
-        return bbox is not None
+        return mask.getbbox() is not None
     except Exception:
         return False
 
 
 def sanitize_stylish_text(text: str, font) -> str:
-    """
-    Stylish / mathematical / enclosed unicode characters-ke NFKC diye readable
-    characters-e ante chesta kore ebong font-e na thaka missing-glyph box ([][][]) soray.
-    """
     if not text:
         return ""
 
-    # First normalize stylized unicode like 𝕄, 𝒜, １, etc.
     normalized = unicodedata.normalize("NFKC", text)
-
-    # Common gaming symbol replacements if font lacks them
     symbol_map = {
         "亗": "TS",
         "〆": "X",
@@ -227,7 +219,6 @@ def sanitize_stylish_text(text: str, font) -> str:
                 if _char_supported_by_font(repl, font):
                     out_chars.append(repl)
         else:
-            # Try decomposing character (e.g., accented or styled letters)
             decomposed = unicodedata.normalize("NFKD", ch)
             kept_any = False
             for dch in decomposed:
@@ -236,12 +227,11 @@ def sanitize_stylish_text(text: str, font) -> str:
                 if _char_supported_by_font(dch, font):
                     out_chars.append(dch)
                     kept_any = True
-            # If still unsupported, skip instead of rendering ugly [] boxes
             if not kept_any:
                 continue
 
     cleaned = "".join(out_chars).strip()
-    return cleaned if cleaned else unicodedata.normalize("NFKC", text)
+    return cleaned if cleaned else normalized
 
 
 def draw_text_with_shadow(
@@ -251,7 +241,7 @@ def draw_text_with_shadow(
     font,
     fill=(255, 255, 255, 255),
     shadow=(0, 0, 0, 235),
-    offset: int = 5,
+    offset: int = 2,
 ):
     safe_text = sanitize_stylish_text(text, font)
     if not safe_text:
@@ -268,14 +258,14 @@ def draw_text_with_shadow(
     draw.text((x, y), safe_text, font=font, fill=fill)
 
 
-def build_4k_banner_bytes(
+def build_1k_banner_bytes(
     uid: str,
-    target_width: int = 3840,
+    target_width: int = 1280,
     avatar_zoom: float = 1.24,
     banner_angle: float = 15.0,
     banner_box_ratio: tuple[float, float, float, float] = (0.24, 0.34, 0.74, 0.62),
 ) -> io.BytesIO:
-    info_resp = requests.get(INFO_API_URL.format(uid=uid), timeout=20)
+    info_resp = requests.get(INFO_API_URL.format(uid=uid), timeout=15)
     info_resp.raise_for_status()
     info_json = info_resp.json()
 
@@ -294,11 +284,11 @@ def build_4k_banner_bytes(
     head_img = fetch_image(head_url)
     banner_img = fetch_image(banner_url)
 
-    card_height = int(target_width * 0.24)  # 3840 x 921
+    card_height = int(target_width * 0.24)  # 1280 x 307 (1K)
     head_size = card_height
     banner_width = target_width - head_size
 
-    border_px = max(6, int(target_width * 0.002))
+    border_px = max(3, int(target_width * 0.002))
     inner_head_size = head_size - (border_px * 2)
     head_covered = cover_resize(head_img, inner_head_size, inner_head_size, zoom=avatar_zoom)
 
@@ -355,7 +345,7 @@ def home():
         "status": "ok",
         "message": "4K Banner Card API is running",
         "endpoints": {
-            "banner": "/banner?uid=PLAYER_UID&width=3840&key=YOUR_API_KEY",
+            "banner": "/banner?uid=PLAYER_UID&width=1280&key=YOUR_API_KEY",
             "creator": "RIDOY CODEXZZ",
             "telegram": "@ridoyxbot3",
         },
@@ -411,13 +401,13 @@ def banner_endpoint():
         return jsonify({"error": "uid query parameter is required"}), 400
 
     try:
-        width = int(request.args.get("width", "3840"))
-        width = max(640, min(width, 3840))
+        width = int(request.args.get("width", "1280"))
+        width = max(640, min(width, 2048))
     except ValueError:
-        width = 3840
+        width = 1280
 
     try:
-        img_buf = build_4k_banner_bytes(uid=uid, target_width=width)
+        img_buf = build_1k_banner_bytes(uid=uid, target_width=width)
         return send_file(img_buf, mimetype="image/png", download_name=f"banner_{uid}.png")
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 404
